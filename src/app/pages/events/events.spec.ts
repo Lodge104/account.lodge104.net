@@ -561,7 +561,7 @@ describe('Events', () => {
 
       const session = TestBed.inject(MemberSession);
       session.set('new-member-token', 'Sam', 'ACCOUNT_ACTIVE', true);
-      finish({ success: true, message: 'ok', expiresAt: null })
+      finish({ success: true, message: 'ok', expiresAt: null });
       await settle();
 
       expect(session.lookupToken()).toBe('new-member-token');
