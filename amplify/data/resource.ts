@@ -25,7 +25,6 @@ const schema = a.schema({
     status: a.ref('LookupStatus').required(),
     action: a.ref('PortalAction'),
     firstName: a.string(),
-    email: a.string(),
     lookupToken: a.string(),
     duesCurrent: a.boolean(),
   }),
@@ -33,7 +32,6 @@ const schema = a.schema({
   InviteResult: a.customType({
     success: a.boolean().required(),
     message: a.string().required(),
-    email: a.string(),
     expiresAt: a.string(),
   }),
 
@@ -121,7 +119,6 @@ const schema = a.schema({
     .mutation()
     .arguments({
       lookupToken: a.string().required(),
-      email: a.string().required(),
     })
     .returns(a.ref('InviteResult'))
     .handler(a.handler.function(registrationApi))
