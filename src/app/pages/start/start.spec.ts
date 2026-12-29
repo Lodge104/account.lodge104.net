@@ -8,7 +8,6 @@ const found = (over: Partial<MemberLookup> = {}): MemberLookup => ({
   status: 'FOUND',
   action: 'CREATE_ACCOUNT',
   firstName: 'Pat',
-  email: 'pat@example.com',
   lookupToken: 'token',
   ...over,
 });
@@ -130,7 +129,6 @@ describe('Start', () => {
     expect(session.lookupToken()).toBe('signed-token');
     expect(session.firstName()).toBe('Pat');
     expect(session.action()).toBe(action);
-    expect(session.email()).toBe('pat@example.com');
     expect(el.querySelector('.modal')).toBeNull();
     expect(el.querySelector('[role=alert]')).toBeNull();
   });
