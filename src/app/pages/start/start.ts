@@ -88,7 +88,6 @@ export class Start {
         result.lookupToken,
         result.firstName,
         result.action,
-        result.email,
         result.duesCurrent === true,
       );
       await this.router?.navigateByUrl('/events');
