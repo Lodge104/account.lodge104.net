@@ -60,12 +60,11 @@ describe('Events', () => {
     result: EventListResult | null,
     token: string | null = 'signed-token',
     action: PortalAction | null = 'ACCOUNT_ACTIVE',
-    email: string | null = 'pat@example.com',
     duesCurrent = false,
   ) {
     const session = TestBed.inject(MemberSession);
     session.clear();
-    if (token) session.set(token, 'Pat', action, email, duesCurrent);
+    if (token) session.set(token, 'Pat', action, duesCurrent);
     if (result) listEvents.mockResolvedValue(result);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
@@ -160,7 +159,7 @@ describe('Events', () => {
     el.querySelector<HTMLButtonElement>('tbody button')!.click();
     await settle();
 
-    TestBed.inject(MemberSession).set('new-token', 'Sam', 'ACCOUNT_ACTIVE', null, true);
+    TestBed.inject(MemberSession).set('new-token', 'Sam', 'ACCOUNT_ACTIVE', true);
     finish({ success: true, message: 'ok', link: LINK });
     await settle();
     expect(fakeTab.location.href).not.toBe(LINK);
@@ -364,14 +363,14 @@ describe('Events', () => {
       ...el.querySelectorAll<HTMLButtonElement>('[data-testid=wallet-buttons] button'),
     ];
     const withCard = (action: 'APPLE' | 'GOOGLE') => async () => {
-      const ctx = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, true);
+      const ctx = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', true);
       buttons(ctx.el)[action === 'APPLE' ? 0 : 1].click();
       await ctx.settle();
       return ctx;
     };
 
     it('shows the official, unmodified Apple and Google badges', async () => {
-      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, true);
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', true);
       const imgs = [...el.querySelectorAll<HTMLImageElement>('[data-testid=wallet-buttons] img')];
       expect(imgs.map((i) => i.getAttribute('src'))).toEqual([
         'wallet/add-to-apple-wallet.svg',
@@ -381,7 +380,7 @@ describe('Events', () => {
     });
 
     it('is hidden unless dues are current', async () => {
-      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, false);
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', false);
       expect(buttons(el).length).toBe(0);
     });
 
@@ -409,7 +408,7 @@ describe('Events', () => {
       buttons(el)[0].click();
       await settle();
 
-      TestBed.inject(MemberSession).set('new-token', 'Sam', 'ACCOUNT_ACTIVE', null, true);
+      TestBed.inject(MemberSession).set('new-token', 'Sam', 'ACCOUNT_ACTIVE', true);
       finish({ success: true, message: 'ok', url: 'https://wallet.example/old' });
       await settle();
       expect(redirect).not.toHaveBeenCalled();
@@ -442,14 +441,14 @@ describe('Events', () => {
     const box = (el: HTMLElement) => el.querySelector('[data-testid=membership-card]');
 
     it('links to the membership card when dues are current', async () => {
-      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, true);
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', true);
       const link = box(el)!.querySelector<HTMLAnchorElement>('a')!;
       expect(link.href).toBe('https://members.oa-scouting.org/membership-card');
       expect(link.rel).toContain('noopener');
     });
 
     it.each([false])('is hidden when dues are not confirmed current (%s)', async (dues) => {
-      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, dues);
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', dues);
       expect(box(el)).toBeNull();
     });
   });
@@ -491,12 +490,11 @@ describe('Events', () => {
       ['CREATE_ACCOUNT', 'Create your portal account'],
       ['RESEND_INVITE', 'Resend invitation'],
     ] as const)(
-      '%s: pre-fills the email, sends the invite, then updates',
+      '%s: sends the invite to the address on file, then updates',
       async (action, label) => {
         sendPortalInvite.mockResolvedValue({
           success: true,
           message: 'Invitation Sent',
-          email: 'pat@example.com',
           expiresAt: null,
         });
         const { el, settle } = await setup(list([event()]), 'signed-token', action);
@@ -505,11 +503,11 @@ describe('Events', () => {
         button.click();
         await settle();
 
-        expect(el.querySelector<HTMLInputElement>('#inviteEmail')!.value).toBe('pat@example.com');
+        expect(el.querySelector('#inviteEmail')).toBeNull()
         form(el).dispatchEvent(new Event('submit'));
         await settle();
 
-        expect(sendPortalInvite).toHaveBeenCalledWith('signed-token', 'pat@example.com');
+        expect(sendPortalInvite).toHaveBeenCalledWith('signed-token');
         expect(el.querySelector('.modal')?.textContent).toContain('follow the directions');
         expect(TestBed.inject(MemberSession).action()).toBe('RESEND_INVITE');
         expect(sidebar(el).textContent).toContain('Resend invitation');
@@ -542,17 +540,14 @@ describe('Events', () => {
       el.remove();
     });
 
-    it('does not send an invalid email address', async () => {
+    it('does not submit a caller-controlled invitation address', async () => {
       const { el, settle } = await setup(list([event()]), 'signed-token', 'CREATE_ACCOUNT', null);
       sidebar(el).querySelector('button')!.click();
       await settle();
-      const input = el.querySelector<HTMLInputElement>('#inviteEmail')!;
-      input.value = 'nope';
-      input.dispatchEvent(new Event('input'));
+      expect(el.querySelector('#inviteEmail')).toBeNull();
       form(el).dispatchEvent(new Event('submit'));
       await settle();
-      expect(sendPortalInvite).not.toHaveBeenCalled();
-      expect(el.querySelector('.modal')?.textContent).toContain('valid email');
+      expect(sendPortalInvite).toHaveBeenCalledWith('signed-token');
     });
 
     it('does not write the old member back when the session changed during the request', async () => {
@@ -565,8 +560,8 @@ describe('Events', () => {
       await settle();
 
       const session = TestBed.inject(MemberSession);
-      session.set('new-member-token', 'Sam', 'ACCOUNT_ACTIVE', 'sam@example.com', true);
-      finish({ success: true, message: 'ok', email: 'pat@example.com', expiresAt: null });
+      session.set('new-member-token', 'Sam', 'ACCOUNT_ACTIVE', true);
+      finish({ success: true, message: 'ok', expiresAt: null })
       await settle();
 
       expect(session.lookupToken()).toBe('new-member-token');
@@ -578,7 +573,6 @@ describe('Events', () => {
       sendPortalInvite.mockResolvedValue({
         success: false,
         message: 'Your session has expired. Please look yourself up again.',
-        email: null,
         expiresAt: null,
       });
       const { el, settle } = await setup(list([event()]), 'signed-token', 'CREATE_ACCOUNT');
