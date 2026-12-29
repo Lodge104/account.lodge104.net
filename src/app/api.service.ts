@@ -10,7 +10,6 @@ export interface MemberLookup {
   status: LookupStatus;
   action: PortalAction | null;
   firstName: string | null;
-  email: string | null;
   lookupToken: string | null;
   duesCurrent?: boolean | null;
 }
@@ -18,7 +17,6 @@ export interface MemberLookup {
 export interface InviteResult {
   success: boolean;
   message: string;
-  email: string | null;
   expiresAt: string | null;
 }
 
@@ -117,8 +115,8 @@ export class ApiService {
     });
   }
 
-  async sendPortalInvite(lookupToken: string, email: string): Promise<InviteResult> {
-    const { data, errors } = await this.client.mutations.sendPortalInvite({ lookupToken, email });
+  async sendPortalInvite(lookupToken: string): Promise<InviteResult> {
+    const { data, errors } = await this.client.mutations.sendPortalInvite({ lookupToken });
     if (errors?.length || !data) throw new Error(describe(errors));
     return data as InviteResult;
   }
