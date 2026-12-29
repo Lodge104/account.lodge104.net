@@ -11,7 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
   ApiService,
@@ -71,10 +71,6 @@ export class Events implements OnInit {
   // Portal-account invitation modal
   protected readonly inviteOpen = signal(false);
   protected readonly inviteDone = signal(false);
-  protected readonly emailControl = new FormControl('', {
-    nonNullable: true,
-    validators: [Validators.required, Validators.email, Validators.maxLength(254)],
-  });
   protected readonly inviteBusy = signal(false);
   protected readonly inviteError = signal<string | null>(null);
   protected readonly sentTo = signal<string | null>(null);
@@ -265,8 +261,6 @@ export class Events implements OnInit {
   protected openInvite(): void {
     const active = document.activeElement;
     this.inviteOpener = active instanceof HTMLElement ? active : null;
-    this.emailControl.setValue(this.session.email() ?? '');
-    this.emailControl.markAsUntouched();
     this.inviteError.set(null);
     this.inviteDone.set(false);
     this.inviteOpen.set(true);
@@ -320,30 +314,26 @@ export class Events implements OnInit {
   }
 
   protected async submitInvite(): Promise<void> {
-    this.emailControl.markAsTouched();
     const token = this.session.lookupToken();
     const action = this.action();
-    if (this.emailControl.invalid || !token || this.inviteBusy()) return;
+    if (!token || this.inviteBusy()) return;
     if (action !== 'CREATE_ACCOUNT' && action !== 'RESEND_INVITE') return;
 
     this.inviteError.set(null);
     this.inviteBusy.set(true);
     try {
-      const email = this.emailControl.value.trim();
-      const result = await this.api.sendPortalInvite(token, email);
+      const result = await this.api.sendPortalInvite(token);
       if (result.success) {
         // The session may have moved on (cleared, or replaced by another member's
         // lookup) while the request ran; never write the old member back into it.
         if (this.session.lookupToken() !== token) return;
-        const sent = result.email ?? email;
-        this.sentTo.set(sent);
+        this.sentTo.set('the email address on file');
         this.inviteDone.set(true);
         // The member now has an invitation outstanding.
         this.session.set(
           token,
           this.session.firstName(),
           'RESEND_INVITE',
-          sent,
           this.duesCurrent(),
         );
       } else {

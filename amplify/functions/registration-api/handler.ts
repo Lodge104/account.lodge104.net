@@ -35,7 +35,7 @@ import { buildRosterIndex, createRosterCache, rosterKey, type RosterItem } from 
  *        action applies (PortalAction). Returns NOT_FOUND / AMBIGUOUS rather
  *        than throwing so the UI can show the right message.
  *
- *   sendPortalInvite(lookupToken, email)
+ *   sendPortalInvite(lookupToken)
  *     -> verifies the signed lookupToken, re-resolves the member server-side
  *        (never trusts a client-supplied OalmId), then calls the LodgeMaster
  *        "account/add" (No Account) or "account/resendinvite" (Invitation
@@ -55,7 +55,7 @@ import { buildRosterIndex, createRosterCache, rosterKey, type RosterItem } from 
  *     only run when SIDE_EFFECTS_ENABLED=true, which backend.ts sets for real
  *     branch deployments only, never for personal sandboxes.
  *   - Responses expose only what the UI needs: first name, a portal action, and
- *     the primary email (to pre-fill the confirmation popup, per requirements).
+ *     the server uses the primary email on file when sending the invitation.
  *   - Cookie values are never logged.
  */
 
@@ -136,7 +136,6 @@ export interface LookupResult {
   status: LookupStatus;
   action: PortalAction | null;
   firstName: string | null;
-  email: string | null;
   lookupToken: string | null;
   /** Whether the member's dues cover the current dues year (null when not found). */
   duesCurrent: boolean | null;
@@ -145,7 +144,6 @@ export interface LookupResult {
 export interface InviteResult {
   success: boolean;
   message: string;
-  email: string | null;
   expiresAt: string | null;
 }
 
@@ -205,7 +203,6 @@ interface LookupArgs {
 
 interface InviteArgs {
   lookupToken: string;
-  email: string;
 }
 
 interface EventListArgs {
@@ -287,7 +284,6 @@ export async function lookupMember(args: LookupArgs, now = new Date()): Promise<
     status: 'FOUND',
     action,
     firstName: clean(member.FirstName) || null,
-    email: clean(member.EmailPrimaryAddress) || null,
     lookupToken: signLookupToken(bsaPersonId, now, await getTokenKey()),
     duesCurrent: duesStatus(member, now, DUES_TIMEZONE).current,
   };
@@ -407,7 +403,6 @@ function notFound(status: Exclude<LookupStatus, 'FOUND'>): LookupResult {
     status,
     action: null,
     firstName: null,
-    email: null,
     lookupToken: null,
     duesCurrent: null,
   };
@@ -420,11 +415,6 @@ function notFound(status: Exclude<LookupStatus, 'FOUND'>): LookupResult {
 export async function sendPortalInvite(args: InviteArgs, now = new Date()): Promise<InviteResult> {
   if (!sideEffectsEnabled) return failure(SIDE_EFFECTS_DISABLED_MESSAGE);
 
-  const email = clean(args.email).toLowerCase();
-  if (!isValidEmail(email)) {
-    return failure('Please enter a valid email address.');
-  }
-
   const bsaPersonId = verifyLookupToken(args.lookupToken, now, await getTokenKey());
   if (bsaPersonId === null) {
     return failure('Your session has expired. Please look yourself up again.');
@@ -436,6 +426,8 @@ export async function sendPortalInvite(args: InviteArgs, now = new Date()): Prom
   }
   const member = latestRecord(records);
   const action = portalAction(member, now);
+  const email = clean(member.EmailPrimaryAddress).toLowerCase();
+  if (!isValidEmail(email)) return failure('Your member record does not have a valid email address.');
 
   let endpoint: 'add' | 'resendinvite';
   if (action === 'CREATE_ACCOUNT') endpoint = 'add';
@@ -455,13 +447,12 @@ export async function sendPortalInvite(args: InviteArgs, now = new Date()): Prom
   return {
     success: true,
     message: response.statusText ?? 'Invitation Sent',
-    email: response.regEmail ?? email,
     expiresAt: response.regCodeExpirationTime ?? null,
   };
 }
 
 function failure(message: string): InviteResult {
-  return { success: false, message, email: null, expiresAt: null };
+  return { success: false, message, expiresAt: null };
 }
 
 // ---------------------------------------------------------------------------
